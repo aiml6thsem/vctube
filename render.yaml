@@ -20,3 +20,5 @@ services:
         value: "proxy_then_direct"
       - key: YT_COOKIES_TXT
         sync: false
+      - key: YT_COOKIE_MODE
+        value: "fallback_only"

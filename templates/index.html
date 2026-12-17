@@ -379,8 +379,13 @@ https://www.youtube.com/playlist?list=PLjsfopAkN6laiuB1EB-c74Q_lSQdhSYqt"></text
           </div>
           <div class="row">
             <label for="stAttempts">Max Proxy Attempts:</label>
-            <input type="number" id="stAttempts" min="1" max="30" value="10" style="width:90px;">
-            <label style="min-width:auto;font-weight:500;"><input type="checkbox" id="stUseCookies" checked> Use cookies.txt when uploaded</label>
+            <input type="number" id="stAttempts" min="1" max="30" value="4" style="width:82px;">
+            <label for="stCookieMode" style="min-width:95px;">Cookie Mode:</label>
+            <select id="stCookieMode" class="grow">
+              <option value="fallback_only" selected>Fallback Only (Normal first &rarr; cookies on fail)</option>
+              <option value="always">Always attach cookies.txt</option>
+              <option value="off">Off (Never use cookies)</option>
+            </select>
           </div>
           <button class="btn-sm ok" onclick="saveExtractorCfg()">&#128190; Save Extractor Settings</button>
         </div>
@@ -971,11 +976,12 @@ function loadExtractorCfg() {
     if (!res.ok || !res.data) return;
     var s = res.data.settings || {}, c = res.data.cookies || {};
     $('stClient').value = s.player_client || 'auto';
-    $('stAttempts').value = s.max_proxy_attempts || 10;
-    $('stUseCookies').checked = s.use_cookies !== false;
-    $('cookiesStatus').textContent = c.present
-      ? ('Cookies loaded: ' + c.entries + ' rules (' + fmtBytes(c.bytes) + ') for: ' + (c.domains || []).join(', '))
-      : 'No cookies.txt uploaded (not needed unless YouTube/Instagram requires sign-in on datacenter IP).';
+    $('stAttempts').value = s.max_proxy_attempts || 4;
+    $('stCookieMode').value = s.cookie_mode || 'fallback_only';
+    $('cookiesStatus').innerHTML = c.present
+      ? ('Cookies loaded: <strong>' + esc(c.entries) + ' rules</strong> (' + fmtBytes(c.bytes) + ') for <code>' + esc((c.domains || []).join(', ')) + '</code> &bull; '
+        + (c.signed_in ? '<span class="qbadge ok">Signed-in session ready</span>' : '<span class="qbadge warn">Visitor-only (no SID/LOGIN_INFO)</span>'))
+      : 'No cookies.txt uploaded (not needed unless normal proxy/direct fails bot check).';
   });
 }
 function saveExtractorCfg() {
@@ -983,8 +989,8 @@ function saveExtractorCfg() {
     method: 'POST', admin: true,
     json: {
       player_client: $('stClient').value,
-      max_proxy_attempts: Number($('stAttempts').value || 10),
-      use_cookies: $('stUseCookies').checked
+      max_proxy_attempts: Number($('stAttempts').value || 4),
+      cookie_mode: $('stCookieMode').value
     }
   }).then(function(res) {
     $('extInfo').textContent = JSON.stringify(res.data, null, 2);

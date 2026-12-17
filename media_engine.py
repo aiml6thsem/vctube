@@ -46,6 +46,7 @@ VALID_VIDEO_CONTAINERS = ("mp4", "mkv", "webm")
 VALID_GROUP_MODES = ("separate", "combined", "group")
 VALID_ENGINES = ("auto", "yt_dlp", "gallery_dl", "instaloader")
 VALID_PLAYER_CLIENTS = ("auto", "default", "web", "mweb", "android", "android_vr", "ios", "tv")
+VALID_COOKIE_MODES = ("fallback_only", "always", "off")
 
 _URL_RE = re.compile(r"https?://[^\s<>\"'\]\)]+", re.IGNORECASE)
 _CLEANUP_PUNCT = ",.;!?"
@@ -299,6 +300,25 @@ def _apply_common_ytdlp_opts(
     return opts
 
 
+def _cookie_stages(cookiefile: Optional[str], cookie_mode: str = "fallback_only") -> List[bool]:
+    has_cf = bool(cookiefile and os.path.isfile(cookiefile) and os.path.getsize(cookiefile) > 0)
+    cm = (cookie_mode or "fallback_only").strip().lower()
+    if not has_cf or cm == "off":
+        return [False]
+    if cm == "always":
+        return [True]
+    return [False, True]
+
+
+def _make_temp_cookie_copy(cookiefile: Optional[str]) -> Optional[str]:
+    if not (cookiefile and os.path.isfile(cookiefile) and os.path.getsize(cookiefile) > 0):
+        return None
+    fd, tmp_p = tempfile.mkstemp(prefix="vctube_ck_", suffix=".txt")
+    os.close(fd)
+    shutil.copyfile(cookiefile, tmp_p)
+    return tmp_p
+
+
 def expand_and_inspect_urls(
     urls: List[str],
     download_playlist: bool = False,
@@ -306,6 +326,7 @@ def expand_and_inspect_urls(
     sort_mode: str = "smart_episode",
     strategy: Optional[str] = None,
     cookiefile: Optional[str] = None,
+    cookie_mode: str = "fallback_only",
     player_client: str = "auto",
     cancel_event: Optional[threading.Event] = None,
 ) -> List[Dict[str, Any]]:
@@ -327,7 +348,7 @@ def expand_and_inspect_urls(
         # If it's a single video or playlist expansion is disabled for watch?v=...&list=...
         if not want_pl and not pure_pl:
             # Fast metadata inspect for title/duration (best effort; don't block if site needs gallery-dl)
-            meta = _inspect_single_best_effort(url, candidates, cookiefile, player_client)
+            meta = _inspect_single_best_effort(url, candidates, cookiefile, cookie_mode, player_client)
             items.append({
                 "source_index": src_idx,
                 "url": url,
@@ -345,6 +366,7 @@ def expand_and_inspect_urls(
             url,
             candidates=candidates,
             cookiefile=cookiefile,
+            cookie_mode=cookie_mode,
             player_client=player_client,
         )
         if not pl_entries:
@@ -407,31 +429,41 @@ def _inspect_single_best_effort(
     url: str,
     candidates: List[Optional[str]],
     cookiefile: Optional[str],
-    player_client: str,
+    cookie_mode: str = "fallback_only",
+    player_client: str = "auto",
 ) -> Dict[str, Any]:
-    for px in candidates[:4]:
-        opts = _apply_common_ytdlp_opts(
-            {"noplaylist": True, "skip_download": True, "logger": _YtdlpLogger()},
-            proxy_url=px,
-            cookiefile=cookiefile,
-            player_client=player_client,
-        )
+    for use_ck in _cookie_stages(cookiefile, cookie_mode):
+        tmp_ck = _make_temp_cookie_copy(cookiefile) if use_ck else None
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-            if info:
-                proxy_manager.report_success(px)
-                return {
-                    "title": info.get("title"),
-                    "duration": info.get("duration"),
-                    "extractor": info.get("extractor") or info.get("extractor_key"),
-                    "webpage_url": info.get("webpage_url") or url,
-                }
-        except Exception as exc:
-            if px:
-                proxy_manager.report_failure(px)
-            if not _is_retryable_ytdlp_error(str(exc)):
-                break
+            for px in candidates[:4]:
+                opts = _apply_common_ytdlp_opts(
+                    {"noplaylist": True, "skip_download": True, "logger": _YtdlpLogger()},
+                    proxy_url=px,
+                    cookiefile=tmp_ck,
+                    player_client=player_client,
+                )
+                try:
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        info = ydl.extract_info(url, download=False)
+                    if info:
+                        proxy_manager.report_success(px)
+                        return {
+                            "title": info.get("title"),
+                            "duration": info.get("duration"),
+                            "extractor": info.get("extractor") or info.get("extractor_key"),
+                            "webpage_url": info.get("webpage_url") or url,
+                        }
+                except Exception as exc:
+                    if px:
+                        proxy_manager.report_failure(px)
+                    if not _is_retryable_ytdlp_error(str(exc)):
+                        return {}
+        finally:
+            if tmp_ck and os.path.isfile(tmp_ck):
+                try:
+                    os.remove(tmp_ck)
+                except OSError:
+                    pass
     return {}
 
 
@@ -439,26 +471,36 @@ def _extract_playlist_flat(
     url: str,
     candidates: List[Optional[str]],
     cookiefile: Optional[str],
-    player_client: str,
+    cookie_mode: str = "fallback_only",
+    player_client: str = "auto",
 ) -> Tuple[List[Dict[str, Any]], str]:
-    for px in candidates[:5]:
-        opts = _apply_common_ytdlp_opts(
-            {"extract_flat": "in_playlist", "skip_download": True, "logger": _YtdlpLogger()},
-            proxy_url=px,
-            cookiefile=cookiefile,
-            player_client=player_client,
-        )
+    for use_ck in _cookie_stages(cookiefile, cookie_mode):
+        tmp_ck = _make_temp_cookie_copy(cookiefile) if use_ck else None
         try:
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-            if info:
-                proxy_manager.report_success(px)
-                entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
-                return entries, str(info.get("title") or "Playlist")
-        except Exception as exc:
-            if px:
-                proxy_manager.report_failure(px)
-            log.warning("Playlist flat extract failed (%s): %s", "proxy" if px else "direct", str(exc)[:180])
+            for px in candidates[:5]:
+                opts = _apply_common_ytdlp_opts(
+                    {"extract_flat": "in_playlist", "skip_download": True, "logger": _YtdlpLogger()},
+                    proxy_url=px,
+                    cookiefile=tmp_ck,
+                    player_client=player_client,
+                )
+                try:
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        info = ydl.extract_info(url, download=False)
+                    if info:
+                        proxy_manager.report_success(px)
+                        entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
+                        return entries, str(info.get("title") or "Playlist")
+                except Exception as exc:
+                    if px:
+                        proxy_manager.report_failure(px)
+                    log.warning("Playlist flat extract failed (%s): %s", "proxy" if px else "direct", str(exc)[:180])
+        finally:
+            if tmp_ck and os.path.isfile(tmp_ck):
+                try:
+                    os.remove(tmp_ck)
+                except OSError:
+                    pass
     return [], ""
 
 
@@ -600,13 +642,14 @@ def download_media_item(
     strategy: Optional[str] = None,
     max_proxy_attempts: int = 10,
     cookiefile: Optional[str] = None,
+    cookie_mode: str = "fallback_only",
     player_client: str = "auto",
     progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
     log_cb: Optional[Callable[[str], None]] = None,
     cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
     """
-    Download and convert one media item with automatic proxy rotation, client fallback, and companion fallback.
+    Download and convert one media item with automatic proxy rotation, cookie fallback, and gallery-dl fallback.
     Returns dict with keys: file_path, title, ext, size_bytes, via, engine_used.
     """
     os.makedirs(work_dir, exist_ok=True)
@@ -619,7 +662,8 @@ def download_media_item(
                 raise DownloadCancelledError("Job cancelled")
             try:
                 gdir = os.path.join(work_dir, f"{file_prefix}_gdl")
-                files = _download_with_gallery_dl(url, gdir, proxy_url=px, cookiefile=cookiefile)
+                ck_arg = cookiefile if cookie_mode != "off" else None
+                files = _download_with_gallery_dl(url, gdir, proxy_url=px, cookiefile=ck_arg)
                 proxy_manager.report_success(px)
                 return {
                     "file_path": files[0],
@@ -638,83 +682,97 @@ def download_media_item(
 
     last_err = "Unknown download error"
     tried_gallery_fallback = False
+    stages = _cookie_stages(cookiefile, cookie_mode)
 
-    for idx, px in enumerate(candidates, 1):
-        if cancel_event and cancel_event.is_set():
-            raise DownloadCancelledError("Job cancelled")
-
-        label = "direct" if px is None else f"proxy#{idx}"
-        opts = _build_ytdlp_download_opts(
-            out_dir=work_dir,
-            file_prefix=file_prefix,
-            mode=mode,
-            audio_format=audio_format,
-            audio_bitrate=audio_bitrate,
-            video_quality=video_quality,
-            video_container=video_container,
-            uniform_audio_for_merge=uniform_audio_for_merge,
-            proxy_url=px,
-            cookiefile=cookiefile,
-            player_client=player_client,
-            progress_cb=progress_cb,
-            cancel_event=cancel_event,
-        )
+    for stage_idx, use_ck in enumerate(stages):
+        if stage_idx > 0 and log_cb:
+            log_cb("Normal cookie-less download failed; retrying with uploaded cookies.txt fallback...")
+        tmp_ck = _make_temp_cookie_copy(cookiefile) if use_ck else None
+        # When retrying with cookies fallback after normal stage failed, test first few candidates quickly
+        stage_candidates = candidates if not (stage_idx > 0 and len(candidates) > 3) else (candidates[:2] + ([None] if None in candidates[2:] else []))
         try:
-            if log_cb:
-                log_cb(f"Downloading via {label} ({player_client})...")
-            with yt_dlp.YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-            produced = _find_produced_file(work_dir, file_prefix)
-            if not produced:
-                raise RuntimeError("yt-dlp finished without producing an output file")
-            proxy_manager.report_success(px)
-            ext = os.path.splitext(produced)[1].lstrip(".").lower()
-            return {
-                "file_path": produced,
-                "extra_files": [produced],
-                "title": str((info or {}).get("title") or file_prefix),
-                "ext": ext,
-                "duration": (info or {}).get("duration"),
-                "size_bytes": os.path.getsize(produced),
-                "via": label,
-                "engine_used": "yt-dlp",
-            }
-        except DownloadCancelledError:
-            raise
-        except Exception as exc:
-            err_str = str(exc)
-            last_err = err_str
-            if px:
-                proxy_manager.report_failure(px)
+            for idx, px in enumerate(stage_candidates, 1):
+                if cancel_event and cancel_event.is_set():
+                    raise DownloadCancelledError("Job cancelled")
 
-            # Photo-only Instagram/gallery post -> fallback cleanly to gallery-dl
-            if not tried_gallery_fallback and engine == "auto" and _is_photo_or_no_video_error(err_str):
-                tried_gallery_fallback = True
-                if log_cb:
-                    log_cb("No video stream found; trying gallery-dl companion extractor...")
+                base_label = "direct" if px is None else f"proxy#{idx}"
+                label = f"{base_label}+cookies" if use_ck else base_label
+                opts = _build_ytdlp_download_opts(
+                    out_dir=work_dir,
+                    file_prefix=file_prefix,
+                    mode=mode,
+                    audio_format=audio_format,
+                    audio_bitrate=audio_bitrate,
+                    video_quality=video_quality,
+                    video_container=video_container,
+                    uniform_audio_for_merge=uniform_audio_for_merge,
+                    proxy_url=px,
+                    cookiefile=tmp_ck,
+                    player_client=player_client,
+                    progress_cb=progress_cb,
+                    cancel_event=cancel_event,
+                )
                 try:
-                    gdir = os.path.join(work_dir, f"{file_prefix}_gdl")
-                    files = _download_with_gallery_dl(url, gdir, proxy_url=px, cookiefile=cookiefile)
+                    if log_cb:
+                        log_cb(f"Downloading via {label} ({player_client})...")
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        info = ydl.extract_info(url, download=True)
+                    produced = _find_produced_file(work_dir, file_prefix)
+                    if not produced:
+                        raise RuntimeError("yt-dlp finished without producing an output file")
                     proxy_manager.report_success(px)
+                    ext = os.path.splitext(produced)[1].lstrip(".").lower()
                     return {
-                        "file_path": files[0],
-                        "extra_files": files,
-                        "title": Path(files[0]).stem,
-                        "ext": Path(files[0]).suffix.lstrip(".").lower() or "jpg",
-                        "size_bytes": sum(os.path.getsize(f) for f in files),
+                        "file_path": produced,
+                        "extra_files": [produced],
+                        "title": str((info or {}).get("title") or file_prefix),
+                        "ext": ext,
+                        "duration": (info or {}).get("duration"),
+                        "size_bytes": os.path.getsize(produced),
                         "via": label,
-                        "engine_used": "gallery-dl",
+                        "engine_used": "yt-dlp",
                     }
-                except Exception as g_exc:
-                    last_err = f"{err_str} | gallery-dl: {g_exc}"
+                except DownloadCancelledError:
+                    raise
+                except Exception as exc:
+                    err_str = str(exc)
+                    last_err = err_str
+                    if px:
+                        proxy_manager.report_failure(px)
 
-            if log_cb:
-                short_err = err_str.splitlines()[0][:160]
-                log_cb(f"{label} failed: {short_err}")
+                    # Photo-only Instagram/gallery post -> fallback cleanly to gallery-dl
+                    if not tried_gallery_fallback and engine == "auto" and _is_photo_or_no_video_error(err_str):
+                        tried_gallery_fallback = True
+                        if log_cb:
+                            log_cb("No video stream found; trying gallery-dl companion extractor...")
+                        try:
+                            gdir = os.path.join(work_dir, f"{file_prefix}_gdl")
+                            files = _download_with_gallery_dl(url, gdir, proxy_url=px, cookiefile=tmp_ck)
+                            proxy_manager.report_success(px)
+                            return {
+                                "file_path": files[0],
+                                "extra_files": files,
+                                "title": Path(files[0]).stem,
+                                "ext": Path(files[0]).suffix.lstrip(".").lower() or "jpg",
+                                "size_bytes": sum(os.path.getsize(f) for f in files),
+                                "via": label,
+                                "engine_used": "gallery-dl",
+                            }
+                        except Exception as g_exc:
+                            last_err = f"{err_str} | gallery-dl: {g_exc}"
 
-            # Non-retryable client errors (invalid URL, private/deleted) stop immediately unless direct fallback remains
-            if not _is_retryable_ytdlp_error(err_str) and px is None:
-                break
+                    if log_cb:
+                        short_err = err_str.splitlines()[0][:160]
+                        log_cb(f"{label} failed: {short_err}")
+
+                    if not _is_retryable_ytdlp_error(err_str) and px is None:
+                        break
+        finally:
+            if tmp_ck and os.path.isfile(tmp_ck):
+                try:
+                    os.remove(tmp_ck)
+                except OSError:
+                    pass
 
     raise RuntimeError(last_err[:320])
 

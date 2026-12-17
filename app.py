@@ -64,6 +64,7 @@ from media_engine import (  # noqa: E402
     DownloadCancelledError,
     VALID_AUDIO_BITRATES,
     VALID_AUDIO_FORMATS,
+    VALID_COOKIE_MODES,
     VALID_ENGINES,
     VALID_GROUP_MODES,
     VALID_MODES,
@@ -209,9 +210,37 @@ def _shutdown() -> None:
 _SETTINGS: Dict[str, Any] = {
     "player_client": "auto",
     "default_engine": "auto",
-    "use_cookies": True,
+    "cookie_mode": (
+        os.environ.get("YT_COOKIE_MODE", "fallback_only").strip().lower()
+        if os.environ.get("YT_COOKIE_MODE", "fallback_only").strip().lower() in VALID_COOKIE_MODES
+        else "fallback_only"
+    ),
     "max_proxy_attempts": DEFAULT_PROXY_ATTEMPTS,
 }
+
+
+def _normalize_cookies_text(raw: str) -> str:
+    """Accept Netscape cookie file OR raw `NAME=VAL; ...` Cookie header string and emit Netscape format."""
+    text = (raw or "").replace("\r\n", "\n").strip()
+    if not text:
+        return ""
+    if "# Netscape" in text or "# HTTP Cookie File" in text or any(len(ln.split("\t")) >= 6 for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")):
+        if not text.lstrip().startswith("#"):
+            return "# Netscape HTTP Cookie File\n" + text + "\n"
+        return text + "\n"
+    # Raw header fallback -> Netscape format for .youtube.com
+    lines = ["# Netscape HTTP Cookie File"]
+    for part in text.split(";"):
+        p = part.strip()
+        if "=" not in p:
+            continue
+        k, v = p.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if not k:
+            continue
+        sec = "TRUE" if (k.startswith("__Secure-") or k.startswith("__Host-")) else "FALSE"
+        lines.append(f".youtube.com\tTRUE\t/\t{sec}\t1893456000\t{k}\t{v}")
+    return "\n".join(lines) + "\n"
 
 
 def _load_settings() -> None:
@@ -223,8 +252,10 @@ def _load_settings() -> None:
                     _SETTINGS["player_client"] = data["player_client"]
                 if data.get("default_engine") in VALID_ENGINES:
                     _SETTINGS["default_engine"] = data["default_engine"]
-                if "use_cookies" in data:
-                    _SETTINGS["use_cookies"] = bool(data["use_cookies"])
+                if data.get("cookie_mode") in VALID_COOKIE_MODES:
+                    _SETTINGS["cookie_mode"] = data["cookie_mode"]
+                elif "use_cookies" in data:
+                    _SETTINGS["cookie_mode"] = "fallback_only" if data["use_cookies"] else "off"
                 if "max_proxy_attempts" in data:
                     _SETTINGS["max_proxy_attempts"] = max(1, min(30, int(data["max_proxy_attempts"])))
         except Exception:
@@ -232,8 +263,10 @@ def _load_settings() -> None:
     env_cookies = (os.environ.get("YT_COOKIES_TXT") or "").strip()
     if env_cookies and not os.path.isfile(COOKIES_FILE):
         try:
-            with open(COOKIES_FILE, "w", encoding="utf-8") as f:
-                f.write(env_cookies.replace("\\n", "\n"))
+            norm = _normalize_cookies_text(env_cookies.replace("\\n", "\n"))
+            if norm:
+                with open(COOKIES_FILE, "w", encoding="utf-8") as f:
+                    f.write(norm)
         except OSError:
             pass
 
@@ -248,35 +281,44 @@ def _save_settings() -> None:
 
 def _active_cookiefile() -> Optional[str]:
     with _SETTINGS_LOCK:
-        use = bool(_SETTINGS.get("use_cookies", True))
-    if use and os.path.isfile(COOKIES_FILE) and os.path.getsize(COOKIES_FILE) > 0:
+        cm = _SETTINGS.get("cookie_mode", "fallback_only")
+    if cm != "off" and os.path.isfile(COOKIES_FILE) and os.path.getsize(COOKIES_FILE) > 0:
         return COOKIES_FILE
     return None
 
 
+def _active_cookie_mode() -> str:
+    with _SETTINGS_LOCK:
+        return str(_SETTINGS.get("cookie_mode", "fallback_only"))
+
+
 def _cookies_summary() -> Dict[str, Any]:
     if not os.path.isfile(COOKIES_FILE):
-        return {"present": False, "bytes": 0, "entries": 0, "domains": []}
+        return {"present": False, "bytes": 0, "entries": 0, "domains": [], "signed_in": False}
     try:
         raw = open(COOKIES_FILE, "r", encoding="utf-8", errors="replace").read()
         domains = set()
+        names = set()
         entries = 0
         for ln in raw.splitlines():
             s = ln.strip()
             if not s or s.startswith("#"):
                 continue
             parts = s.split("\t")
-            if len(parts) >= 6:
+            if len(parts) >= 7:
                 entries += 1
                 domains.add(parts[0].lstrip("."))
+                names.add(parts[5])
+        auth_keys = {"SID", "SAPISID", "LOGIN_INFO", "__Secure-1PSID", "__Secure-3PSID"}
         return {
-            "present": entries > 0 or len(raw.strip()) > 0,
+            "present": entries > 0,
             "bytes": len(raw.encode("utf-8")),
             "entries": entries,
             "domains": sorted(domains)[:12],
+            "signed_in": bool(names & auth_keys),
         }
     except OSError:
-        return {"present": False, "bytes": 0, "entries": 0, "domains": []}
+        return {"present": False, "bytes": 0, "entries": 0, "domains": [], "signed_in": False}
 
 
 # ── File / Download / State Helpers ──────────────────────────────────────────
@@ -614,6 +656,7 @@ def _run_job(job_id: str) -> None:
         player_client = _SETTINGS.get("player_client", "auto")
         max_attempts = int(_SETTINGS.get("max_proxy_attempts", DEFAULT_PROXY_ATTEMPTS))
     cookiefile = _active_cookiefile()
+    cookie_mode = _active_cookie_mode()
 
     try:
         _check_pause_cancel(job_id, ctrl)
@@ -630,6 +673,7 @@ def _run_job(job_id: str) -> None:
                 sort_mode=sort_mode,
                 strategy=strategy,
                 cookiefile=cookiefile,
+                cookie_mode=cookie_mode,
                 player_client=player_client,
                 cancel_event=ctrl["cancel"],
             )
@@ -713,6 +757,7 @@ def _run_job(job_id: str) -> None:
                     strategy=strategy,
                     max_proxy_attempts=max_attempts,
                     cookiefile=cookiefile,
+                    cookie_mode=cookie_mode,
                     player_client=player_client,
                     progress_cb=_on_prog,
                     log_cb=lambda m, o=order: _append_job_log(job_id, f"[{o}/{total}] {m}"),
@@ -925,6 +970,7 @@ def index():
                 strategy=getattr(proxy_manager, "strategy", "proxy_then_direct"),
                 max_proxy_attempts=max_att,
                 cookiefile=_active_cookiefile(),
+                cookie_mode=_active_cookie_mode(),
                 player_client=pc,
             )
             dl_name = f"{sanitize_filename(res.get('title') or 'download')}.{res['ext']}"
@@ -978,6 +1024,7 @@ def api_inspect():
             sort_mode=sort_mode,
             strategy=strategy,
             cookiefile=_active_cookiefile(),
+            cookie_mode=_active_cookie_mode(),
             player_client=pc,
         )
         return jsonify({"status": "ok", "items": items, "total": len(items)})
@@ -1402,8 +1449,8 @@ def api_settings():
                 _SETTINGS["player_client"] = data["player_client"]
             if data.get("default_engine") in VALID_ENGINES:
                 _SETTINGS["default_engine"] = data["default_engine"]
-            if "use_cookies" in data:
-                _SETTINGS["use_cookies"] = bool(data["use_cookies"])
+            if data.get("cookie_mode") in VALID_COOKIE_MODES:
+                _SETTINGS["cookie_mode"] = data["cookie_mode"]
             if "max_proxy_attempts" in data:
                 try:
                     _SETTINGS["max_proxy_attempts"] = max(1, min(30, int(data["max_proxy_attempts"])))
@@ -1414,14 +1461,18 @@ def api_settings():
         if data.get("clear_cookies"):
             _remove_quiet(COOKIES_FILE)
         elif data.get("cookies_txt"):
-            with open(COOKIES_FILE, "w", encoding="utf-8") as f:
-                f.write(str(data["cookies_txt"]).replace("\r\n", "\n"))
+            norm = _normalize_cookies_text(str(data["cookies_txt"]))
+            if norm:
+                with open(COOKIES_FILE, "w", encoding="utf-8") as f:
+                    f.write(norm)
     else:
         up = request.files.get("cookies_file")
         if up and up.filename:
-            raw = up.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
-            with open(COOKIES_FILE, "w", encoding="utf-8") as f:
-                f.write(raw)
+            raw = up.read().decode("utf-8", errors="replace")
+            norm = _normalize_cookies_text(raw)
+            if norm:
+                with open(COOKIES_FILE, "w", encoding="utf-8") as f:
+                    f.write(norm)
 
     with _SETTINGS_LOCK:
         cfg = dict(_SETTINGS)
