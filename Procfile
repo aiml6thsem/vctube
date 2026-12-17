@@ -1,0 +1,1 @@
+gunicorn -w 1 -k gthread --threads 16 --timeout 300 --graceful-timeout 60 -b 0.0.0.0:$PORT app:app

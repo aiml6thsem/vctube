@@ -1,0 +1,1063 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VCTube Studio &mdash; Multi-Platform Downloader &amp; Playlist Merger</title>
+<style>
+  :root {
+    --bg:#0b1120; --card:#111827; --inp:#0f172a; --border:#1e293b;
+    --text:#e2e8f0; --muted:#94a3b8; --label:#cbd5e1; --pri:#6366f1; --pri2:#4f46e5;
+    --ok:#10b981; --warn:#f59e0b; --err:#ef4444; --cyan:#38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:18px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:6px; }
+  h1 { margin:0; font-size:1.38rem; display:flex; align-items:center; gap:8px; }
+  .badge-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .pill { cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:.82rem; font-weight:600; text-decoration:none; }
+  .pill:hover { border-color:var(--pri); }
+  .pill.active .dot { background:var(--ok); }
+  .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .pill.danger { border-color:rgba(239,68,68,.4); color:#fca5a5; }
+  .sub { margin:0 0 14px; color:var(--muted); font-size:.85rem; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; border-bottom:1px solid var(--border); padding-bottom:10px; flex-wrap:wrap; }
+  .tab { background:transparent; border:1px solid var(--border); color:var(--muted); padding:7px 14px; border-radius:8px; cursor:pointer; font-weight:600; font-size:.85rem; }
+  .tab.active { background:var(--pri2); color:#fff; border-color:var(--pri); }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:11px; }
+  .row label { min-width:138px; font-size:.85rem; color:var(--label); font-weight:600; }
+  select, input[type=text], input[type=number], input[type=password], textarea {
+    background:var(--inp); color:var(--text); border:1px solid var(--border); border-radius:8px;
+    padding:8px 10px; font-size:.88rem; outline:none;
+  }
+  select:focus, input:focus, textarea:focus { border-color:var(--pri); }
+  .grow { flex:1 1 250px; }
+  textarea#urlsText { width:100%; min-height:140px; resize:vertical; font-family:ui-monospace, Consolas, monospace; font-size:.84rem; line-height:1.45; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .btn-primary { background:var(--pri2); color:#fff; border:none; border-radius:9px; padding:10px 18px; font-weight:700; cursor:pointer; font-size:.92rem; }
+  .btn-primary:disabled { opacity:.55; cursor:not-allowed; }
+  .btn-secondary { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:9px; padding:10px 16px; font-weight:600; cursor:pointer; font-size:.88rem; }
+  .btn-sm { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:7px; padding:6px 10px; font-size:.79rem; font-weight:600; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:4px; }
+  .btn-sm:hover { border-color:var(--cyan); color:#fff; }
+  .btn-sm.ok { background:rgba(16,185,129,.15); border-color:rgba(16,185,129,.4); color:#6ee7b7; }
+  .btn-sm.bad { background:rgba(239,68,68,.15); border-color:rgba(239,68,68,.4); color:#fca5a5; }
+  .btn-sm.warn { background:rgba(245,158,11,.15); border-color:rgba(245,158,11,.4); color:#fcd34d; }
+  .errbox { display:none; margin-top:10px; padding:10px 12px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:#fecaca; border-radius:8px; font-size:.85rem; }
+  .prog-bar-wrap { width:100%; height:8px; background:#091020; border-radius:999px; overflow:hidden; margin:8px 0; border:1px solid var(--border); }
+  .prog-bar { height:100%; width:0%; background:linear-gradient(90deg, var(--pri), var(--cyan)); transition:width .35s ease; }
+  .site-tag { font-size:.76rem; padding:3px 9px; border-radius:999px; background:rgba(56,189,248,.14); color:#7dd3fc; border:1px solid rgba(56,189,248,.35); }
+  .unit-item { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:8px 10px; background:var(--inp); border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:.83rem; }
+  .unit-item.merged { border-color:rgba(16,185,129,.45); background:rgba(16,185,129,.07); }
+  .side-ov { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:40; }
+  .side { display:none; position:fixed; top:0; right:0; width:min(470px, 95vw); height:100vh; background:var(--card); border-left:1px solid var(--border); z-index:41; flex-direction:column; }
+  .side-h { padding:14px 16px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; }
+  .side-b { padding:12px 16px; overflow:auto; flex:1; }
+  .modal { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:min(780px,96vw); max-height:90vh; background:var(--card); border:1px solid var(--border); border-radius:12px; z-index:51; flex-direction:column; }
+  .modal-b { padding:16px; overflow:auto; flex:1; }
+  pre.logbox { background:#020617; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:.76rem; color:#cbd5e1; max-height:300px; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+  .hint { color:var(--muted); font-size:.78rem; }
+  .subcard { background:var(--inp); border:1px solid var(--border); border-radius:9px; padding:10px; margin-bottom:10px; }
+  .qbadge { font-size:.74rem; padding:2px 8px; border-radius:999px; background:#1e293b; color:var(--muted); border:1px solid var(--border); white-space:nowrap; }
+  .qbadge.ok { background:rgba(16,185,129,.16); color:#6ee7b7; border-color:rgba(16,185,129,.4); }
+  .qbadge.warn { background:rgba(245,158,11,.16); color:#fcd34d; border-color:rgba(245,158,11,.45); }
+  .qbadge.full { background:rgba(239,68,68,.16); color:#fca5a5; border-color:rgba(239,68,68,.45); }
+  .px-acct { background:#091020; border:1px solid var(--border); border-radius:8px; padding:8px; margin-bottom:8px; }
+  .px-acct textarea { width:100%; height:48px; margin-top:6px; font-family:monospace; font-size:.76rem; }
+  .player-bar { display:none; position:sticky; bottom:12px; z-index:30; background:#0f172a; border:1px solid var(--pri); border-radius:12px; padding:12px 14px; box-shadow:0 12px 32px rgba(0,0,0,.55); margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>&#127916; VCTube Studio</h1>
+    <div class="badge-bar">
+      <button class="pill" id="btnSettings" onclick="openSettings()"><span class="dot" id="pxDot"></span>&#9881; Proxies, Cookies &amp; Logs</button>
+      <button class="pill" onclick="openJobs()">&#9203; Jobs (<span id="jobsCount">0</span>)</button>
+      <button class="pill" onclick="openFiles()">&#128193; Files (<span id="filesCount">0</span>)</button>
+      <button class="pill danger" id="btnClearAll" style="display:none;" onclick="clearAllJobs()">&#128465; Clear All</button>
+    </div>
+  </div>
+  <p class="sub">YouTube (videos, Shorts, playlists) &bull; Facebook (<code>share/r/</code>, <code>share/v/</code>, reels) &bull; Instagram (video &amp; gallery fallback) &bull; Multi-account Webshare proxy rotation &amp; ordered episode merging.</p>
+
+  {% if error_message %}
+  <div class="errbox" style="display:block;margin-bottom:12px;">{{ error_message }}</div>
+  {% endif %}
+
+  <!-- Main Input Card -->
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+      <strong style="font-size:.94rem;">1. Paste Media / Playlist URLs (or import .txt)</strong>
+      <span class="site-tag" id="urlSummaryTag">Ready</span>
+    </div>
+    <textarea id="urlsText" oninput="onUrlsChanged()" placeholder="Paste one or multiple URLs (line by line, or even mixed with chat text):
+https://www.facebook.com/share/r/1EhRAn8uWx/
+https://youtube.com/shorts/gpgfgqbG0Zs
+https://www.youtube.com/playlist?list=PLjsfopAkN6laiuB1EB-c74Q_lSQdhSYqt"></textarea>
+
+    <div class="actions" style="margin-top:8px;margin-bottom:12px;">
+      <input type="file" id="urlsFile" accept=".txt,text/plain" hidden onchange="importTxtFile(this.files[0])">
+      <button class="btn-sm" onclick="$('urlsFile').click()">&#128196; Import .txt File</button>
+      <button class="btn-sm" onclick="cleanUrlsBox()">&#10024; Extract URLs Only</button>
+      <button class="btn-sm ok" onclick="previewUrls()">&#128269; Inspect / Preview Order</button>
+      <button class="btn-sm bad" onclick="$('urlsText').value='';onUrlsChanged();$('previewBox').style.display='none';">Clear</button>
+      <input type="text" id="jobTitle" placeholder="Optional bundle title (e.g. Hindi_Novel_Ep1-3)" style="flex:1 1 200px;">
+    </div>
+
+    <!-- Format & Mode -->
+    <div class="subcard">
+      <div class="row">
+        <label for="dlMode">Download Mode:</label>
+        <select id="dlMode" onchange="toggleModeFields()">
+          <option value="audio" selected>Audio Only (Extract &amp; Convert)</option>
+          <option value="video">Video + Audio</option>
+        </select>
+        <label style="min-width:95px;" for="engineMode">Engine:</label>
+        <select id="engineMode">
+          <option value="auto" selected>Auto (yt-dlp + gallery-dl fallback)</option>
+          <option value="yt_dlp">yt-dlp only</option>
+          <option value="gallery_dl">gallery-dl (Photos / Carousels)</option>
+        </select>
+      </div>
+
+      <div class="row" id="audioOptsRow">
+        <label for="audioFormat">Audio Format:</label>
+        <select id="audioFormat">
+          <option value="mp3" selected>MP3 (default)</option>
+          <option value="m4a">M4A (AAC)</option>
+          <option value="opus">OPUS</option>
+          <option value="wav">WAV (PCM)</option>
+          <option value="flac">FLAC (Lossless)</option>
+          <option value="aac">AAC</option>
+          <option value="webm_audio">WebM Audio</option>
+        </select>
+        <label style="min-width:95px;" for="audioBitrate">Bitrate:</label>
+        <select id="audioBitrate">
+          <option value="64">Low (64 kbps)</option>
+          <option value="128" selected>Mid (128 kbps)</option>
+          <option value="192">High (192 kbps)</option>
+          <option value="256">Very High (256 kbps)</option>
+          <option value="320">Best CBR (320 kbps)</option>
+          <option value="best">Best VBR / Source</option>
+        </select>
+      </div>
+
+      <div class="row" id="videoOptsRow" style="display:none;">
+        <label for="videoQuality">Video Resolution:</label>
+        <select id="videoQuality">
+          <option value="144">144p</option>
+          <option value="240">240p</option>
+          <option value="360" selected>360p (fast)</option>
+          <option value="480">480p (SD)</option>
+          <option value="720">720p (HD)</option>
+          <option value="1080">1080p (Full HD)</option>
+          <option value="1440">1440p (2K)</option>
+          <option value="2160">2160p (4K)</option>
+          <option value="best">Best Available</option>
+        </select>
+        <label style="min-width:95px;" for="videoContainer">Container:</label>
+        <select id="videoContainer">
+          <option value="mp4" selected>MP4</option>
+          <option value="mkv">MKV</option>
+          <option value="webm">WebM</option>
+        </select>
+      </div>
+
+      <!-- Playlist & Episode Ordering & Merge -->
+      <div class="row">
+        <label>Playlist Mode:</label>
+        <label style="min-width:auto;display:inline-flex;align-items:center;gap:6px;font-weight:500;">
+          <input type="checkbox" id="dlPlaylist" onchange="$('plRangeWrap').style.display=this.checked?'inline-flex':'none'"> Download entire playlist
+        </label>
+        <span id="plRangeWrap" style="display:none;align-items:center;gap:6px;">
+          <span class="hint">Range:</span>
+          <input type="text" id="plRange" placeholder="e.g. 1-10 or all" style="width:125px;">
+        </span>
+        <span class="hint" id="plDetectHint" style="display:none;color:#fcd34d;">(Playlist URL detected!)</span>
+      </div>
+
+      <div class="row">
+        <label for="sortMode">Track Order:</label>
+        <select id="sortMode">
+          <option value="smart_episode" selected>Smart Episode Sort (ep-1, ep-2, ep-3...)</option>
+          <option value="playlist_order">Original Playlist / Input Order</option>
+          <option value="reverse_order">Reverse Order</option>
+          <option value="title_az">Title A-Z</option>
+        </select>
+        <label style="min-width:95px;" for="groupMode">Merge Output:</label>
+        <select id="groupMode" onchange="$('groupSizeWrap').style.display=this.value==='group'?'inline':'none'">
+          <option value="separate" selected>Separate file per track</option>
+          <option value="combined">Combine ALL into 1 Audio / Video</option>
+          <option value="group">Group every N tracks</option>
+        </select>
+        <span id="groupSizeWrap" style="display:none;">
+          <input type="number" id="groupSize" min="2" max="100" value="5" style="width:68px;">
+        </span>
+      </div>
+
+      <div class="row" style="margin-bottom:0;">
+        <label for="proxyStrategy">Proxy Strategy:</label>
+        <select id="proxyStrategy" class="grow">
+          <option value="proxy_then_direct">Proxies First &rarr; Direct Fallback (Best for Render / avoid 429)</option>
+          <option value="direct_then_proxy">Direct First &rarr; Proxy Fallback (Best for local fast ISP)</option>
+          <option value="proxy_only">Proxies Only</option>
+          <option value="direct_only">Direct Only (No proxy)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn-primary" id="btnStart" onclick="startJob()">&#9654; Start Background Download</button>
+      <span class="hint" id="sysCaps">FFmpeg: {{ 'Ready' if has_ffmpeg else 'Missing' }} &bull; curl_cffi: {{ 'Ready' if has_curl_cffi else 'No' }}</span>
+    </div>
+
+    <div class="errbox" id="errBox"></div>
+
+    <!-- Preview Box -->
+    <div id="previewBox" style="display:none;margin-top:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="font-size:.86rem;" id="previewTitle">Preview</strong>
+        <button class="btn-sm" onclick="$('previewBox').style.display='none'">Close Preview</button>
+      </div>
+      <div id="previewList" style="max-height:240px;overflow:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Live Active Job Card -->
+  <div class="card" id="activeJobCard" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <div>
+        <strong id="ajTitle">Job</strong>
+        <span class="qbadge" id="ajStatus">queued</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn-sm warn" id="ajPauseBtn" onclick="ctrlActiveJob('pause')">&#9208; Pause</button>
+        <button class="btn-sm ok" id="ajResumeBtn" style="display:none;" onclick="ctrlActiveJob('resume')">&#9654; Resume</button>
+        <button class="btn-sm" id="ajRetryBtn" style="display:none;" onclick="ctrlActiveJob('retry')">&#8635; Retry</button>
+        <button class="btn-sm bad" id="ajCancelBtn" onclick="ctrlActiveJob('cancel')">&#9632; Cancel</button>
+        <a class="btn-sm ok" id="ajZipBtn" style="display:none;" href="#">&#128230; Download ZIP</a>
+      </div>
+    </div>
+    <div class="prog-bar-wrap"><div class="prog-bar" id="ajBar"></div></div>
+    <div class="hint" id="ajMsg" style="margin-bottom:8px;">Starting...</div>
+    <div id="ajOutputs"></div>
+    <details style="margin-top:8px;">
+      <summary class="hint" style="cursor:pointer;">Live Job Logs</summary>
+      <pre class="logbox" id="ajLogs" style="max-height:170px;margin-top:6px;"></pre>
+    </details>
+  </div>
+
+  <!-- Sticky In-Browser Audio/Video Player -->
+  <div class="player-bar" id="playerBar">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <strong style="font-size:.86rem;" id="playerTitle">Now Playing</strong>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <select id="playerRate" onchange="setPlayRate(this.value)" style="padding:4px 8px;font-size:.78rem;">
+          <option value="1">1.0x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2.0x</option>
+        </select>
+        <a class="btn-sm ok" id="playerDlBtn" href="#">&#11015; Download</a>
+        <button class="btn-sm" onclick="closePlayer()">&#x2715;</button>
+      </div>
+    </div>
+    <audio id="audioEl" controls style="width:100%;display:none;"></audio>
+    <video id="videoEl" controls style="width:100%;max-height:340px;display:none;border-radius:8px;background:#000;"></video>
+  </div>
+</div>
+
+<!-- Jobs Drawer -->
+<div class="side-ov" id="jobsOv" onclick="closeDrawers()"></div>
+<div class="side" id="jobsDrawer">
+  <div class="side-h">
+    <strong>Background Jobs</strong>
+    <div style="display:flex;gap:6px;">
+      <button class="btn-sm" onclick="loadJobs();refreshBadges();">&#8635; Refresh</button>
+      <button class="btn-sm" onclick="closeDrawers()">&#x2715;</button>
+    </div>
+  </div>
+  <div class="side-b" id="jobsBody">Loading...</div>
+</div>
+
+<!-- Files Drawer -->
+<div class="side" id="filesDrawer">
+  <div class="side-h">
+    <strong>Downloaded Files</strong>
+    <div style="display:flex;gap:6px;">
+      <a class="btn-sm ok" href="/download-all-zip">&#128230; All ZIP</a>
+      <button class="btn-sm" onclick="loadFiles();refreshBadges();">&#8635; Refresh</button>
+      <button class="btn-sm" onclick="closeDrawers()">&#x2715;</button>
+    </div>
+  </div>
+  <div class="side-b" id="filesBody">Loading...</div>
+</div>
+
+<!-- Settings, Proxies, Cookies & Logs Modal -->
+<div class="side-ov" id="setOv" onclick="closeSettings()"></div>
+<div class="modal" id="setModal">
+  <div class="side-h">
+    <strong>Settings, Webshare Proxies, Cookies &amp; Logs</strong>
+    <button class="btn-sm" onclick="closeSettings()">&#x2715;</button>
+  </div>
+  <div class="modal-b">
+    <div id="authGate" style="display:none;">
+      <p class="hint">This instance is protected by <code>PROXY_ADMIN_TOKEN</code>.</p>
+      <div class="row">
+        <input type="password" id="adminPwd" placeholder="Enter PROXY_ADMIN_TOKEN">
+        <button class="btn-primary" onclick="unlockAdmin()">Unlock</button>
+      </div>
+      <div class="hint" id="authErr" style="color:#fca5a5;"></div>
+    </div>
+
+    <div id="setInner">
+      <div class="tabs">
+        <button class="tab active" onclick="setModalTab('px', this)">Webshare Proxies</button>
+        <button class="tab" onclick="setModalTab('ext', this)">Extractor &amp; Cookies</button>
+        <button class="tab" onclick="setModalTab('lg', this)">Server Logs</button>
+      </div>
+
+      <!-- Proxies Tab -->
+      <div id="mTabPx">
+        <div class="hint" id="pxLiveSummary" style="margin-bottom:8px;">Loading proxy status...</div>
+        <div class="row">
+          <label style="min-width:auto;"><input type="checkbox" id="pxEnabled"> Enable Proxies</label>
+          <select id="pxMode"><option value="round_robin">Round Robin</option><option value="failover">Failover</option><option value="random">Random</option><option value="direct">Direct</option></select>
+          <select id="pxStrategy"><option value="proxy_then_direct">Proxy &rarr; Direct</option><option value="direct_then_proxy">Direct &rarr; Proxy</option><option value="proxy_only">Proxy Only</option><option value="direct_only">Direct Only</option></select>
+          <label style="min-width:auto;font-weight:500;"><input type="checkbox" id="pxFallback" checked> Direct fallback</label>
+          <label style="min-width:auto;font-weight:500;"><input type="checkbox" id="pxFree"> Free-Proxy</label>
+        </div>
+
+        <div class="subcard">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <strong style="font-size:.86rem;">Webshare Accounts / API Keys (Bandwidth &amp; 10-IP Pools)</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn-sm" onclick="addPxAccount()">+ Add Account / Key</button>
+              <button class="btn-sm" onclick="togglePxBulk()">&#128203; Bulk Paste</button>
+              <button class="btn-sm ok" onclick="refreshQuotas()">&#128202; Check Bandwidth</button>
+            </div>
+          </div>
+          <div id="pxBulkBox" style="display:none;margin-bottom:8px;padding:8px;background:#091020;border:1px solid var(--border);border-radius:8px;">
+            <div class="hint" style="margin-bottom:6px;">Paste JSON, CSV (<code>email,api_key</code> or <code>email,proxy,api_key</code>), or comma-separated Webshare API keys:</div>
+            <textarea id="pxBulkText" style="width:100%;height:78px;font-family:monospace;font-size:.76rem;"></textarea>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+              <button class="btn-sm ok" onclick="importPxBulk(false)">Add to Existing</button>
+              <button class="btn-sm bad" onclick="importPxBulk(true)">Replace All</button>
+              <button class="btn-sm" onclick="togglePxBulk(false)">Cancel</button>
+              <span class="hint" id="pxBulkMsg"></span>
+            </div>
+          </div>
+          <div id="pxAccounts"></div>
+          <div id="pxEnvBox" style="margin-top:8px;"></div>
+        </div>
+
+        <div class="row">
+          <button class="btn-sm ok" onclick="saveProxyCfg()">&#128190; Save Proxy Config</button>
+          <button class="btn-sm" onclick="testProxies('static')">Test Static 10-IP Pool</button>
+          <button class="btn-sm" onclick="testProxies('webshare')">Test Rotating Pool</button>
+          <button class="btn-sm" onclick="scrapeFreeProxy()">Scrape Free-Proxy</button>
+        </div>
+        <pre class="logbox" id="pxInfo">Ready.</pre>
+      </div>
+
+      <!-- Extractor & Cookies Tab -->
+      <div id="mTabExt" style="display:none;">
+        <div class="subcard">
+          <div class="row">
+            <label for="stClient">YouTube Player Client:</label>
+            <select id="stClient" class="grow">
+              <option value="auto">auto (yt-dlp default)</option>
+              <option value="default">default</option>
+              <option value="web">web</option>
+              <option value="mweb">mweb</option>
+              <option value="android">android</option>
+              <option value="android_vr">android_vr</option>
+              <option value="ios">ios</option>
+              <option value="tv">tv</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="stAttempts">Max Proxy Attempts:</label>
+            <input type="number" id="stAttempts" min="1" max="30" value="10" style="width:90px;">
+            <label style="min-width:auto;font-weight:500;"><input type="checkbox" id="stUseCookies" checked> Use cookies.txt when uploaded</label>
+          </div>
+          <button class="btn-sm ok" onclick="saveExtractorCfg()">&#128190; Save Extractor Settings</button>
+        </div>
+
+        <div class="subcard">
+          <strong style="font-size:.86rem;display:block;margin-bottom:6px;">Optional Cookies (Netscape cookies.txt for YouTube Bot-Check / Private Reels)</strong>
+          <div class="hint" id="cookiesStatus" style="margin-bottom:8px;">Checking cookies status...</div>
+          <textarea id="cookiesTxt" style="width:100%;height:96px;font-family:monospace;font-size:.76rem;margin-bottom:6px;" placeholder="# Netscape HTTP Cookie File ... (optional — only needed if datacenter IPs hit bot check)"></textarea>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button class="btn-sm ok" onclick="saveCookiesText()">&#128190; Save Pasted Cookies</button>
+            <input type="file" id="cookiesFileIn" accept=".txt" hidden onchange="uploadCookiesFile(this.files[0])">
+            <button class="btn-sm" onclick="$('cookiesFileIn').click()">&#128196; Upload cookies.txt</button>
+            <button class="btn-sm bad" onclick="clearCookies()">&#128465; Clear Cookies</button>
+          </div>
+        </div>
+        <pre class="logbox" id="extInfo" style="max-height:110px;">Ready.</pre>
+      </div>
+
+      <!-- Logs Tab -->
+      <div id="mTabLg" style="display:none;">
+        <div class="row">
+          <select id="logFilter" onchange="loadLogs()" style="width:160px;">
+            <option value="all">All Logs</option>
+            <option value="error">Errors &amp; Warnings</option>
+            <option value="download">Downloads</option>
+            <option value="proxy">Proxies &amp; 429</option>
+            <option value="merge">FFmpeg Merge</option>
+          </select>
+          <label style="min-width:auto;font-weight:500;font-size:.8rem;"><input type="checkbox" id="logAutoChk" checked onchange="toggleLogAuto()"> Auto (3s)</label>
+          <button class="btn-sm" onclick="loadLogs()">&#8635; Refresh</button>
+          <button class="btn-sm" onclick="copyLogs()">Copy</button>
+          <button class="btn-sm bad" onclick="clearLogsUi()">Clear</button>
+          <a class="btn-sm ok" href="/download-logs" onclick="return downloadLogs(event);">&#11015; Download .log</a>
+        </div>
+        <pre class="logbox" id="logPreview" style="max-height:360px;">Click Refresh to view logs...</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var AUTH_REQ = {{ 'true' if auth_required else 'false' }};
+var INITIAL_STRATEGY = {{ proxy_strategy|tojson }};
+var activeJobId = null, pollTimer = null, logTimer = null;
+var CURRENT_PX_ACCOUNTS = [], CURRENT_ENV_API = [];
+
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function showErr(m) { var b = $('errBox'); b.textContent = m || ''; b.style.display = m ? 'block' : 'none'; }
+function admTok() { try { return sessionStorage.getItem('vcAdminTok') || ''; } catch (e) { return ''; } }
+function setAdmTok(t) { try { t ? sessionStorage.setItem('vcAdminTok', t) : sessionStorage.removeItem('vcAdminTok'); } catch (e) {} }
+function fmtBytes(b) {
+  b = Number(b || 0);
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  if (b < 1073741824) return (b / 1048576).toFixed(2) + ' MB';
+  return (b / 1073741824).toFixed(2) + ' GB';
+}
+function fmtDur(s) {
+  if (!s || isNaN(s)) return '';
+  s = Math.round(Number(s));
+  var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? (h + 'h ' + m + 'm') : (m + ':' + String(sec).padStart(2, '0'));
+}
+
+function api(url, opts) {
+  opts = opts || {};
+  var init = { method: opts.method || 'GET', credentials: 'same-origin' };
+  init.headers = Object.assign({}, opts.headers || {});
+  if (opts.admin) init.headers['X-Admin-Token'] = admTok();
+  if (opts.json !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.json); }
+  if (opts.body) init.body = opts.body;
+  return fetch(url, init).then(function(r) {
+    return r.text().then(function(t) {
+      var d = null; try { d = JSON.parse(t); } catch (e) {}
+      return { ok: r.ok, status: r.status, data: d, raw: t };
+    });
+  });
+}
+
+function toggleModeFields() {
+  var isVideo = $('dlMode').value === 'video';
+  $('audioOptsRow').style.display = isVideo ? 'none' : 'flex';
+  $('videoOptsRow').style.display = isVideo ? 'flex' : 'none';
+}
+
+function extractUrlsFromRaw(raw) {
+  var out = [], seen = {};
+  String(raw || '').split(/\r?\n/).forEach(function(line) {
+    var s = line.trim();
+    if (!s || s.startsWith('#')) return;
+    var matches = s.match(/https?:\/\/[^\s<>"'\)\]]+/gi) || [];
+    matches.forEach(function(u) {
+      u = u.replace(/[,.;!?]+$/, '');
+      if (u && !seen[u]) { seen[u] = true; out.push(u); }
+    });
+  });
+  return out;
+}
+
+function onUrlsChanged() {
+  var urls = extractUrlsFromRaw($('urlsText').value);
+  $('urlSummaryTag').textContent = urls.length ? (urls.length + ' URL(s)') : 'Ready';
+  var hasPl = urls.some(function(u) { return /list=|\/playlist/i.test(u); });
+  $('plDetectHint').style.display = hasPl ? 'inline' : 'none';
+  if (urls.some(function(u) { return /youtube\.com\/playlist/i.test(u); })) {
+    $('dlPlaylist').checked = true;
+    $('plRangeWrap').style.display = 'inline-flex';
+  }
+}
+
+function cleanUrlsBox() {
+  var urls = extractUrlsFromRaw($('urlsText').value);
+  $('urlsText').value = urls.join('\n');
+  onUrlsChanged();
+}
+
+function importTxtFile(file) {
+  if (!file) return;
+  var r = new FileReader();
+  r.onload = function() {
+    var existing = $('urlsText').value.trim();
+    var added = String(r.result || '').trim();
+    $('urlsText').value = existing ? (existing + '\n' + added) : added;
+    onUrlsChanged();
+  };
+  r.readAsText(file);
+}
+
+function previewUrls() {
+  showErr('');
+  var raw = $('urlsText').value.trim();
+  if (!raw) { showErr('Paste at least one URL to inspect.'); return; }
+  $('previewBox').style.display = 'block';
+  $('previewTitle').textContent = 'Inspecting URLs & sorting order...';
+  $('previewList').innerHTML = '<div class="hint">Fetching metadata...</div>';
+  api('/api/inspect', {
+    method: 'POST',
+    json: {
+      urls_text: raw,
+      download_playlist: $('dlPlaylist').checked,
+      playlist_range: $('plRange').value.trim(),
+      sort_mode: $('sortMode').value,
+      proxy_strategy: $('proxyStrategy').value
+    }
+  }).then(function(res) {
+    if (!res.ok || !res.data) {
+      $('previewBox').style.display = 'none';
+      showErr((res.data && res.data.message) || 'Inspect failed.');
+      return;
+    }
+    var items = res.data.items || [];
+    $('previewTitle').textContent = 'Sorted Preview (' + items.length + ' track(s) in "' + $('sortMode').value + '" order)';
+    $('previewList').innerHTML = items.map(function(it, i) {
+      var ep = it.episode_num != null ? '<span class="qbadge ok">Ep ' + esc(it.episode_num) + '</span>' : '';
+      var dur = it.duration ? '<span class="hint">' + esc(fmtDur(it.duration)) + '</span>' : '';
+      return '<div class="unit-item"><div><strong>#' + (i + 1) + '</strong> ' + esc(it.title) + ' ' + ep + '</div><div>' + dur + '</div></div>';
+    }).join('') || '<div class="hint">No tracks found.</div>';
+  });
+}
+
+function startJob() {
+  showErr('');
+  var raw = $('urlsText').value.trim();
+  var urls = extractUrlsFromRaw(raw);
+  if (!urls.length) { showErr('Please enter at least one valid URL (http/https).'); return; }
+  $('btnStart').disabled = true;
+  api('/api/jobs', {
+    method: 'POST',
+    json: {
+      urls_text: raw,
+      title: $('jobTitle').value.trim(),
+      mode: $('dlMode').value,
+      audio_format: $('audioFormat').value,
+      audio_bitrate: $('audioBitrate').value,
+      video_quality: $('videoQuality').value,
+      video_container: $('videoContainer').value,
+      download_playlist: $('dlPlaylist').checked,
+      playlist_range: $('plRange').value.trim(),
+      sort_mode: $('sortMode').value,
+      group_mode: $('groupMode').value,
+      group_size: Number($('groupSize').value || 5),
+      engine: $('engineMode').value,
+      proxy_strategy: $('proxyStrategy').value
+    }
+  }).then(function(res) {
+    $('btnStart').disabled = false;
+    if (!res.ok || !res.data || !res.data.job_id) {
+      showErr((res.data && res.data.message) || 'Could not start job.');
+      return;
+    }
+    watchJob(res.data.job_id);
+    refreshBadges();
+  }).catch(function(err) {
+    $('btnStart').disabled = false;
+    showErr(String(err));
+  });
+}
+
+function watchJob(jobId) {
+  activeJobId = jobId;
+  try { localStorage.setItem('vcActiveJob', jobId); } catch (e) {}
+  $('activeJobCard').style.display = 'block';
+  if (pollTimer) clearInterval(pollTimer);
+  pollActiveJob();
+  pollTimer = setInterval(pollActiveJob, 2200);
+}
+
+function pollActiveJob() {
+  if (!activeJobId) return;
+  api('/api/jobs/' + encodeURIComponent(activeJobId)).then(function(res) {
+    if (!res.ok || !res.data || !res.data.job) {
+      clearInterval(pollTimer);
+      return;
+    }
+    var j = res.data.job;
+    renderActiveJob(j);
+    if (['done', 'error', 'cancelled'].indexOf(j.status) >= 0) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      refreshBadges();
+    }
+  });
+}
+
+function renderActiveJob(j) {
+  $('activeJobCard').style.display = 'block';
+  $('ajTitle').textContent = j.title || j.job_id;
+  var sb = $('ajStatus');
+  sb.textContent = j.status;
+  sb.className = 'qbadge ' + (j.status === 'done' ? 'ok' : (j.status === 'error' || j.status === 'cancelled' ? 'full' : 'warn'));
+  $('ajBar').style.width = Math.max(2, Number(j.progress || 0)) + '%';
+  $('ajMsg').textContent = (j.message || '') + ' (' + (j.completed_items || 0) + '/' + (j.total_items || 0) + ' ready)';
+
+  var isRunning = ['queued', 'expanding', 'downloading', 'merging'].indexOf(j.status) >= 0;
+  var isPaused = j.status === 'paused';
+  $('ajPauseBtn').style.display = isRunning ? 'inline-flex' : 'none';
+  $('ajResumeBtn').style.display = isPaused ? 'inline-flex' : 'none';
+  $('ajCancelBtn').style.display = (isRunning || isPaused) ? 'inline-flex' : 'none';
+  $('ajRetryBtn').style.display = (j.status === 'error' || j.status === 'done') ? 'inline-flex' : 'none';
+
+  var outs = j.outputs || [];
+  var zipBtn = $('ajZipBtn');
+  if (outs.length) {
+    zipBtn.style.display = 'inline-flex';
+    zipBtn.href = '/download-zip/' + encodeURIComponent(j.job_id);
+  } else {
+    zipBtn.style.display = 'none';
+  }
+
+  $('ajOutputs').innerHTML = outs.map(function(o) {
+    var stUrl = '/media/' + encodeURIComponent(j.job_id) + '/' + encodeURIComponent(o.filename);
+    var dlUrl = '/download/' + encodeURIComponent(j.job_id) + '/' + encodeURIComponent(o.filename);
+    var tag = o.type === 'merged' ? '<span class="qbadge ok">MERGED</span>' : '<span class="qbadge">#' + esc(o.order) + '</span>';
+    var playBtn = o.playable
+      ? '<button class="btn-sm" onclick="playMedia(\'' + esc(stUrl) + '\',\'' + esc(dlUrl) + '\',\'' + esc(o.title || o.filename) + '\',' + (o.is_video ? 'true' : 'false') + ')">&#9654; Play</button>'
+      : '';
+    return '<div class="unit-item ' + (o.type === 'merged' ? 'merged' : '') + '">'
+      + '<div>' + tag + ' <strong>' + esc(o.title || o.filename) + '</strong> <span class="hint">(' + esc(o.ext) + ', ' + fmtBytes(o.size_bytes) + ')</span></div>'
+      + '<div style="display:flex;gap:6px;">' + playBtn + '<a class="btn-sm ok" href="' + dlUrl + '">&#11015; Download</a></div>'
+      + '</div>';
+  }).join('');
+
+  $('ajLogs').textContent = (j.logs || []).join('\n');
+}
+
+function ctrlActiveJob(action) {
+  if (!activeJobId) return;
+  api('/api/jobs/' + encodeURIComponent(activeJobId) + '/' + action, { method: 'POST' }).then(function() {
+    if (action === 'retry' || action === 'resume') {
+      watchJob(activeJobId);
+    } else {
+      pollActiveJob();
+    }
+  });
+}
+
+function playMedia(streamUrl, dlUrl, title, isVideo) {
+  var bar = $('playerBar'), au = $('audioEl'), vi = $('videoEl');
+  bar.style.display = 'block';
+  $('playerTitle').textContent = title || 'Media';
+  $('playerDlBtn').href = dlUrl;
+  au.pause(); vi.pause();
+  if (isVideo) {
+    au.style.display = 'none'; au.removeAttribute('src');
+    vi.style.display = 'block'; vi.src = streamUrl; vi.playbackRate = Number($('playerRate').value || 1);
+    vi.play().catch(function(){});
+  } else {
+    vi.style.display = 'none'; vi.removeAttribute('src');
+    au.style.display = 'block'; au.src = streamUrl; au.playbackRate = Number($('playerRate').value || 1);
+    au.play().catch(function(){});
+  }
+}
+function setPlayRate(v) {
+  var r = Number(v || 1);
+  $('audioEl').playbackRate = r;
+  $('videoEl').playbackRate = r;
+}
+function closePlayer() {
+  $('audioEl').pause(); $('videoEl').pause();
+  $('playerBar').style.display = 'none';
+}
+
+// ── Drawers ───────────────────────────────────────────────────────────────
+function closeDrawers() {
+  $('jobsOv').style.display = 'none';
+  $('jobsDrawer').style.display = 'none';
+  $('filesDrawer').style.display = 'none';
+}
+function openJobs() {
+  closeDrawers();
+  $('jobsOv').style.display = 'block';
+  $('jobsDrawer').style.display = 'flex';
+  loadJobs();
+}
+function openFiles() {
+  closeDrawers();
+  $('jobsOv').style.display = 'block';
+  $('filesDrawer').style.display = 'flex';
+  loadFiles();
+}
+
+function refreshBadges() {
+  api('/api/jobs').then(function(res) {
+    if (!res.ok || !res.data) return;
+    var jobs = res.data.jobs || [];
+    $('jobsCount').textContent = jobs.length;
+    $('btnClearAll').style.display = jobs.length ? 'inline-flex' : 'none';
+    var fcnt = jobs.reduce(function(acc, j) { return acc + ((j.outputs || []).length); }, 0);
+    $('filesCount').textContent = fcnt;
+  });
+}
+
+function loadJobs() {
+  api('/api/jobs').then(function(res) {
+    if (!res.ok || !res.data) return;
+    var jobs = res.data.jobs || [];
+    $('jobsCount').textContent = jobs.length;
+    if (!jobs.length) {
+      $('jobsBody').innerHTML = '<div class="hint">No jobs yet.</div>';
+      return;
+    }
+    $('jobsBody').innerHTML = jobs.map(function(j) {
+      return '<div class="subcard">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">'
+        + '<strong style="font-size:.86rem;">' + esc(j.title) + '</strong>'
+        + '<span class="qbadge">' + esc(j.status) + ' ' + (j.progress || 0) + '%</span>'
+        + '</div>'
+        + '<div class="hint" style="margin-bottom:8px;">' + esc(j.message) + '</div>'
+        + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+        + '<button class="btn-sm" onclick="closeDrawers();watchJob(\'' + esc(j.job_id) + '\')">Open</button>'
+        + ((j.outputs || []).length ? '<a class="btn-sm ok" href="/download-zip/' + esc(j.job_id) + '">ZIP</a>' : '')
+        + '<button class="btn-sm" onclick="retryJobById(\'' + esc(j.job_id) + '\')">Retry</button>'
+        + '<button class="btn-sm bad" onclick="deleteJobById(\'' + esc(j.job_id) + '\')">Delete</button>'
+        + '</div></div>';
+    }).join('');
+  });
+}
+
+function retryJobById(id) {
+  api('/api/jobs/' + encodeURIComponent(id) + '/retry', { method: 'POST' }).then(function() {
+    closeDrawers(); watchJob(id);
+  });
+}
+function deleteJobById(id) {
+  api('/api/jobs/' + encodeURIComponent(id) + '/delete', { method: 'POST' }).then(function() {
+    if (activeJobId === id) { activeJobId = null; $('activeJobCard').style.display = 'none'; }
+    loadJobs(); refreshBadges();
+  });
+}
+function clearAllJobs() {
+  if (!confirm('Delete all finished/active jobs and stored downloads?')) return;
+  api('/api/jobs/delete-all', { method: 'POST' }).then(function() {
+    activeJobId = null; $('activeJobCard').style.display = 'none';
+    refreshBadges();
+  });
+}
+
+function loadFiles() {
+  api('/api/files').then(function(res) {
+    if (!res.ok || !res.data) return;
+    var files = res.data.files || [];
+    $('filesCount').textContent = files.length;
+    if (!files.length) {
+      $('filesBody').innerHTML = '<div class="hint">No downloaded files yet.</div>';
+      return;
+    }
+    $('filesBody').innerHTML = files.map(function(f) {
+      var playBtn = f.playable
+        ? '<button class="btn-sm" onclick="playMedia(\'' + esc(f.stream_url) + '\',\'' + esc(f.download_url) + '\',\'' + esc(f.title || f.filename) + '\',' + (f.is_video ? 'true' : 'false') + ')">&#9654;</button>'
+        : '';
+      return '<div class="unit-item ' + (f.type === 'merged' ? 'merged' : '') + '">'
+        + '<div><strong>' + esc(f.filename) + '</strong><br><span class="hint">' + esc(f.job_title) + ' &bull; ' + fmtBytes(f.size_bytes) + '</span></div>'
+        + '<div style="display:flex;gap:6px;">' + playBtn + '<a class="btn-sm ok" href="' + esc(f.download_url) + '">&#11015;</a></div>'
+        + '</div>';
+    }).join('');
+  });
+}
+
+// ── Settings Modal (Proxies, Cookies, Logs) ───────────────────────────────
+function openSettings() {
+  $('setOv').style.display = 'block';
+  $('setModal').style.display = 'flex';
+  if (AUTH_REQ && !admTok()) {
+    $('authGate').style.display = 'block';
+    $('setInner').style.display = 'none';
+  } else {
+    $('authGate').style.display = 'none';
+    $('setInner').style.display = 'block';
+    loadProxyCfg();
+    loadExtractorCfg();
+  }
+}
+function closeSettings() {
+  $('setOv').style.display = 'none';
+  $('setModal').style.display = 'none';
+  if (logTimer) { clearInterval(logTimer); logTimer = null; }
+}
+function unlockAdmin() {
+  var tok = $('adminPwd').value.trim();
+  if (!tok) return;
+  setAdmTok(tok);
+  api('/api/proxy', { admin: true }).then(function(res) {
+    if (res.status === 401) {
+      setAdmTok('');
+      $('authErr').textContent = 'Invalid admin token.';
+      return;
+    }
+    $('authErr').textContent = '';
+    $('authGate').style.display = 'none';
+    $('setInner').style.display = 'block';
+    renderProxyPayload(res.data);
+    loadExtractorCfg();
+  });
+}
+function setModalTab(name, btn) {
+  ['px', 'ext', 'lg'].forEach(function(k) {
+    $('mTab' + k.charAt(0).toUpperCase() + k.slice(1)).style.display = (k === name) ? 'block' : 'none';
+  });
+  btn.parentNode.querySelectorAll('.tab').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+  if (name === 'lg') {
+    loadLogs();
+    toggleLogAuto();
+  } else if (logTimer) {
+    clearInterval(logTimer); logTimer = null;
+  }
+}
+
+function loadProxyCfg() {
+  api('/api/proxy', { admin: true }).then(function(res) {
+    if (res.status === 401) { $('authGate').style.display = 'block'; $('setInner').style.display = 'none'; return; }
+    if (res.ok && res.data) renderProxyPayload(res.data);
+  });
+}
+
+function fmtQuotaBadge(q) {
+  if (!q) return '<span class="qbadge">Quota: Click Check Bandwidth</span>';
+  if (q.error) return '<span class="qbadge warn">Quota err: ' + esc(q.error) + '</span>';
+  var cls = q.exhausted ? 'full' : (q.pct >= 80 ? 'warn' : 'ok');
+  return '<span class="qbadge ' + cls + '">' + esc(q.used_mb) + ' / ' + esc(q.limit_mb) + ' MB (' + esc(q.pct) + '%)'
+    + (q.reset_date ? ' &bull; reset ' + esc(q.reset_date) : '') + '</span>';
+}
+
+function renderProxyPayload(d) {
+  var cfg = d.config || {}, live = d.live || {};
+  $('pxEnabled').checked = !!cfg.enabled;
+  $('pxMode').value = cfg.mode || 'round_robin';
+  $('pxStrategy').value = cfg.strategy || 'proxy_then_direct';
+  $('pxFallback').checked = cfg.fallback_direct !== false;
+  $('pxFree').checked = !!cfg.use_free_proxy;
+  $('proxyStrategy').value = cfg.strategy || 'proxy_then_direct';
+  $('btnSettings').classList.toggle('active', !!live.enabled);
+  $('pxLiveSummary').textContent = 'Active pool: ' + (live.active_pool || 0) + ' | UI accounts: ' + (live.accounts || 0)
+    + ' | Env API accounts: ' + (live.env_api_accounts || 0) + ' | Exhausted: ' + (live.exhausted_accounts || 0);
+
+  CURRENT_PX_ACCOUNTS = cfg.webshare_accounts || [];
+  renderPxAccounts();
+
+  var envApis = cfg.env_api_accounts || [];
+  if (envApis.length) {
+    $('pxEnvBox').innerHTML = '<div class="hint" style="margin-bottom:4px;"><strong>Env API Accounts (' + envApis.length + '):</strong></div>'
+      + envApis.map(function(e) {
+        return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid var(--border);font-size:.78rem;">'
+          + '<span>' + esc(e.email) + '</span>' + fmtQuotaBadge(e.quota) + '</div>';
+      }).join('');
+  } else {
+    $('pxEnvBox').innerHTML = '';
+  }
+}
+
+function renderPxAccounts() {
+  $('pxAccounts').innerHTML = CURRENT_PX_ACCOUNTS.map(function(a, i) {
+    return '<div class="px-acct">'
+      + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">'
+      + '<input type="text" value="' + esc(a.name || '') + '" onchange="CURRENT_PX_ACCOUNTS[' + i + '].name=this.value" placeholder="Account label / email" style="width:170px;">'
+      + '<input type="text" value="' + esc(a.api_key || '') + '" onchange="CURRENT_PX_ACCOUNTS[' + i + '].api_key=this.value" placeholder="Webshare API key" style="flex:1 1 200px;font-family:monospace;">'
+      + fmtQuotaBadge(a.quota)
+      + '<button class="btn-sm bad" onclick="CURRENT_PX_ACCOUNTS.splice(' + i + ',1);renderPxAccounts();">&#x2715;</button>'
+      + '</div>'
+      + '<textarea placeholder="Optional rotating/static proxies (1 per line)" onchange="CURRENT_PX_ACCOUNTS[' + i + '].proxies=this.value.split(/\\s+/).filter(Boolean)">'
+      + esc((a.proxies || []).join('\n')) + '</textarea>'
+      + '</div>';
+  }).join('') || '<div class="hint">No UI Webshare accounts added yet (env keys still apply).</div>';
+}
+
+function addPxAccount() {
+  CURRENT_PX_ACCOUNTS.push({ name: 'Webshare Account ' + (CURRENT_PX_ACCOUNTS.length + 1), api_key: '', proxies: [] });
+  renderPxAccounts();
+}
+function togglePxBulk(show) {
+  var b = $('pxBulkBox');
+  b.style.display = (show === false || b.style.display === 'block') ? 'none' : 'block';
+}
+function importPxBulk(replaceAll) {
+  var raw = $('pxBulkText').value.trim();
+  if (!raw) return;
+  var added = [];
+  if (raw.startsWith('[')) {
+    try { added = JSON.parse(raw); } catch (e) { $('pxBulkMsg').textContent = 'Invalid JSON'; return; }
+  } else {
+    raw.split(/[\r\n,]+/).forEach(function(tok) {
+      tok = tok.trim(); if (!tok) return;
+      if (tok.indexOf(':') > 0 && tok.indexOf('://') < 0 && tok.indexOf('@') > 0) {
+        var ps = tok.split(':');
+        added.push({ name: ps[0].trim(), api_key: ps[1].trim(), proxies: [] });
+      } else if (tok.indexOf('://') >= 0) {
+        added.push({ name: 'Proxy ' + (added.length + 1), api_key: '', proxies: [tok] });
+      } else {
+        added.push({ name: '', api_key: tok, proxies: [] });
+      }
+    });
+  }
+  CURRENT_PX_ACCOUNTS = replaceAll ? added : CURRENT_PX_ACCOUNTS.concat(added);
+  renderPxAccounts();
+  togglePxBulk(false);
+  $('pxInfo').textContent = 'Imported ' + added.length + ' account(s). Click Save Proxy Config to persist & resolve.';
+}
+function saveProxyCfg() {
+  $('pxInfo').textContent = 'Saving & resolving API keys...';
+  api('/api/proxy/save', {
+    method: 'POST', admin: true,
+    json: {
+      enabled: $('pxEnabled').checked,
+      mode: $('pxMode').value,
+      strategy: $('pxStrategy').value,
+      fallback_direct: $('pxFallback').checked,
+      use_free_proxy: $('pxFree').checked,
+      webshare_accounts: CURRENT_PX_ACCOUNTS
+    }
+  }).then(function(res) {
+    if (res.ok && res.data) {
+      renderProxyPayload(res.data);
+      $('pxInfo').textContent = 'Saved proxy configuration cleanly.';
+    } else {
+      $('pxInfo').textContent = 'Error saving proxy config.';
+    }
+  });
+}
+function refreshQuotas() {
+  $('pxInfo').textContent = 'Checking Webshare bandwidth quotas across all accounts...';
+  api('/api/proxy/quota', { method: 'POST', admin: true }).then(function(res) {
+    if (res.ok && res.data) {
+      renderProxyPayload(res.data);
+      $('pxInfo').textContent = 'Checked ' + res.data.checked + ' Webshare account(s).';
+    }
+  });
+}
+function testProxies(pool) {
+  $('pxInfo').textContent = 'Testing ' + pool + ' proxies...';
+  api('/api/proxy/test', { method: 'POST', admin: true, json: { pool: pool } }).then(function(res) {
+    $('pxInfo').textContent = JSON.stringify(res.data, null, 2);
+  });
+}
+function scrapeFreeProxy() {
+  $('pxInfo').textContent = 'Scraping free proxy...';
+  api('/api/proxy/scrape', { method: 'POST', admin: true }).then(function(res) {
+    $('pxInfo').textContent = JSON.stringify(res.data, null, 2);
+  });
+}
+
+function loadExtractorCfg() {
+  api('/api/settings', { admin: true }).then(function(res) {
+    if (!res.ok || !res.data) return;
+    var s = res.data.settings || {}, c = res.data.cookies || {};
+    $('stClient').value = s.player_client || 'auto';
+    $('stAttempts').value = s.max_proxy_attempts || 10;
+    $('stUseCookies').checked = s.use_cookies !== false;
+    $('cookiesStatus').textContent = c.present
+      ? ('Cookies loaded: ' + c.entries + ' rules (' + fmtBytes(c.bytes) + ') for: ' + (c.domains || []).join(', '))
+      : 'No cookies.txt uploaded (not needed unless YouTube/Instagram requires sign-in on datacenter IP).';
+  });
+}
+function saveExtractorCfg() {
+  api('/api/settings', {
+    method: 'POST', admin: true,
+    json: {
+      player_client: $('stClient').value,
+      max_proxy_attempts: Number($('stAttempts').value || 10),
+      use_cookies: $('stUseCookies').checked
+    }
+  }).then(function(res) {
+    $('extInfo').textContent = JSON.stringify(res.data, null, 2);
+    loadExtractorCfg();
+  });
+}
+function saveCookiesText() {
+  var txt = $('cookiesTxt').value.trim();
+  if (!txt) return;
+  api('/api/settings', { method: 'POST', admin: true, json: { cookies_txt: txt } }).then(function(res) {
+    $('cookiesTxt').value = '';
+    $('extInfo').textContent = 'Cookies saved safely.';
+    loadExtractorCfg();
+  });
+}
+function uploadCookiesFile(file) {
+  if (!file) return;
+  var fd = new FormData();
+  fd.append('cookies_file', file);
+  api('/api/settings', { method: 'POST', admin: true, body: fd }).then(function() {
+    $('extInfo').textContent = 'Uploaded ' + file.name;
+    loadExtractorCfg();
+  });
+}
+function clearCookies() {
+  api('/api/settings', { method: 'POST', admin: true, json: { clear_cookies: true } }).then(function() {
+    $('extInfo').textContent = 'Cookies cleared.';
+    loadExtractorCfg();
+  });
+}
+
+function loadLogs() {
+  var lvl = $('logFilter').value;
+  api('/api/logs?level=' + encodeURIComponent(lvl), { admin: true }).then(function(res) {
+    if (!res.ok || !res.data) return;
+    $('logPreview').textContent = (res.data.entries || []).map(function(e) { return e.text; }).join('\n') || 'No matching log entries.';
+  });
+}
+function toggleLogAuto() {
+  if (logTimer) { clearInterval(logTimer); logTimer = null; }
+  if ($('logAutoChk').checked && $('mTabLg').style.display === 'block') {
+    logTimer = setInterval(loadLogs, 3000);
+  }
+}
+function copyLogs() {
+  navigator.clipboard && navigator.clipboard.writeText($('logPreview').textContent || '');
+}
+function clearLogsUi() {
+  api('/api/logs/clear', { method: 'POST', admin: true }).then(loadLogs);
+}
+function downloadLogs(ev) {
+  if (!AUTH_REQ) return true;
+  ev.preventDefault();
+  window.open('/download-logs?token=' + encodeURIComponent(admTok()), '_blank');
+  return false;
+}
+
+// Init
+$('proxyStrategy').value = INITIAL_STRATEGY || 'proxy_then_direct';
+refreshBadges();
+api('/health').then(function(res) {
+  if (res.ok && res.data) {
+    $('btnSettings').classList.toggle('active', (res.data.proxies_configured || 0) > 0);
+  }
+});
+try {
+  var lastId = localStorage.getItem('vcActiveJob');
+  if (lastId) {
+    api('/api/jobs/' + encodeURIComponent(lastId)).then(function(res) {
+      if (res.ok && res.data && res.data.job) watchJob(lastId);
+    });
+  }
+} catch (e) {}
+</script>
+</body>
+</html>

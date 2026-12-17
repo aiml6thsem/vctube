@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: vctube-studio
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 -k gthread --threads 16 --timeout 300 --graceful-timeout 60 -b 0.0.0.0:$PORT app:app
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: PROXY_ADMIN_TOKEN
+        sync: false
+      - key: WEBSHARE_API_KEYS
+        sync: false
+      - key: PROXY_URLS
+        sync: false
+      - key: PROXY_STRATEGY
+        value: "proxy_then_direct"
+      - key: YT_COOKIES_TXT
+        sync: false

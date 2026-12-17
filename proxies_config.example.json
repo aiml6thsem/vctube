@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "mode": "round_robin",
+  "strategy": "proxy_then_direct",
+  "http_client": "curl_cffi",
+  "use_free_proxy": false,
+  "fallback_direct": true,
+  "webshare_accounts": []
+}
